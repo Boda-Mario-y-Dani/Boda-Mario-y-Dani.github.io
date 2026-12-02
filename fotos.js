@@ -16,12 +16,18 @@
 
 'use strict';
 
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js';
+import { getAuth, signInAnonymously } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js';
+import { getStorage, ref, uploadBytesResumable } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-storage.js';
+import { getFirestore, collection, addDoc, serverTimestamp } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
+import { firebaseConfig, STORAGE_BASE_PATH, FIRESTORE_COLLECTION } from './firebase-config.js';
+
 // ============================================================
 // CONFIGURACIÓN
 // ============================================================
 
-/** Cambiar a true cuando Firebase esté listo */
-const FIREBASE_ENABLED = false;
+/** Cambiar a false si quieres usar el modo demo sin subir a Firebase */
+const FIREBASE_ENABLED = true;
 
 /** Tamaño máximo por foto en MB */
 const MAX_MB = 10;
@@ -35,6 +41,40 @@ const TIPOS_VALIDOS = new Set([
   'image/heic',
   'image/heif',
 ]);
+
+/** Extensiones permitidas (respaldo cuando el navegador envía file.type vacío, ej. HEIC en iPhone) */
+const EXTENSIONES_A_MIME = {
+  '.jpg':  'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.png':  'image/png',
+  '.webp': 'image/webp',
+  '.heic': 'image/heic',
+  '.heif': 'image/heif',
+};
+
+// Instancias lazy de Firebase
+let firebaseServices = null;
+
+function getFirebaseServices() {
+  if (!firebaseServices) {
+    const app     = initializeApp(firebaseConfig);
+    const auth    = getAuth(app);
+    const storage = getStorage(app);
+    const db      = getFirestore(app);
+    firebaseServices = { app, auth, storage, db };
+  }
+  return firebaseServices;
+}
+
+function obtenerContentType(file) {
+  const tipo = (file.type || '').toLowerCase();
+  if (TIPOS_VALIDOS.has(tipo)) return tipo;
+  const match = file.name.toLowerCase().match(/\.[a-z0-9]+$/);
+  if (match && EXTENSIONES_A_MIME[match[0]]) {
+    return EXTENSIONES_A_MIME[match[0]];
+  }
+  return null;
+}
 
 // ============================================================
 // ESTADO GLOBAL
@@ -125,7 +165,7 @@ function procesarArchivos(nuevos) {
 // VALIDACIÓN
 // ============================================================
 function validarArchivo(file) {
-  if (!TIPOS_VALIDOS.has(file.type.toLowerCase())) {
+  if (!obtenerContentType(file)) {
     return `"${file.name}" no es una imagen válida (se aceptan JPG, PNG, WEBP, HEIC).`;
   }
   if (file.size > MAX_MB * 1024 * 1024) {
@@ -224,7 +264,6 @@ function initForm() {
 
     // Validar nombre
     const nombre  = document.getElementById('campo-nombre').value.trim();
-    const mesa    = document.getElementById('campo-mesa').value.trim();
     const mensaje = document.getElementById('campo-mensaje').value.trim();
 
     if (!nombre) {
@@ -239,7 +278,7 @@ function initForm() {
 
     try {
       if (FIREBASE_ENABLED) {
-        await subirConFirebase({ nombre, mesa, mensaje });
+        await subirConFirebase({ nombre, mensaje });
       } else {
         await simularSubida();
       }
@@ -294,50 +333,71 @@ async function simularSubida() {
 }
 
 // ============================================================
-// SUBIDA REAL CON FIREBASE (activar con FIREBASE_ENABLED = true)
+// SUBIDA REAL CON FIREBASE (Storage + Firestore + Auth anónimo)
 // ============================================================
 async function subirConFirebase(datos) {
-  /**
-   * TODO: Descomentar y completar cuando Firebase esté configurado.
-   *
-   * import { initializeApp }         from 'https://www.gstatic.com/firebasejs/.../firebase-app.js';
-   * import { getAuth, signInAnonymously } from '...';
-   * import { getStorage, ref, uploadBytesResumable, getDownloadURL } from '...';
-   * import { getFirestore, collection, addDoc, serverTimestamp }     from '...';
-   * import FIREBASE_CONFIG from './firebase-config.js';
-   *
-   * const app  = initializeApp(FIREBASE_CONFIG);
-   * const auth = getAuth(app);
-   * const { user } = await signInAnonymously(auth);
-   * const storage = getStorage(app);
-   * const db      = getFirestore(app);
-   *
-   * for (const archivo of archivosSeleccionados) {
-   *   const ts   = Date.now();
-   *   const safe = archivo.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-   *   const ruta = `bodas/boda-mario-y-dani/${user.uid}/${ts}-${safe}`;
-   *   const storageRef = ref(storage, ruta);
-   *
-   *   await new Promise((resolve, reject) => {
-   *     const task = uploadBytesResumable(storageRef, archivo, { contentType: archivo.type });
-   *     task.on('state_changed', null, reject, resolve);
-   *   });
-   *
-   *   const url = await getDownloadURL(storageRef);
-   *   await addDoc(collection(db, 'fotos_boda'), {
-   *     userId:         user.uid,
-   *     nombreInvitado: datos.nombre,
-   *     mesa:           datos.mesa    || null,
-   *     mensaje:        datos.mensaje || null,
-   *     storagePath:    ruta,
-   *     downloadUrl:    url,
-   *     fileName:       archivo.name,
-   *     fileSize:       archivo.size,
-   *     uploadedAt:     serverTimestamp(),
-   *   });
-   * }
-   */
-  throw new Error('Firebase no está configurado todavía. Activa FIREBASE_ENABLED = false para usar el modo demo.');
+  const progressWrap = document.getElementById('progress-wrapper');
+  const progressBar  = document.getElementById('progress-bar');
+  const progressText = document.getElementById('progress-text');
+  const total        = archivosSeleccionados.length;
+
+  if (progressWrap) progressWrap.style.display = 'block';
+  if (progressBar)  progressBar.style.width = '0%';
+  if (progressText) progressText.textContent = 'Conectando…';
+
+  try {
+    const { auth, storage, db } = getFirebaseServices();
+    const user = auth.currentUser || (await signInAnonymously(auth)).user;
+
+    for (let i = 0; i < total; i++) {
+      const archivo       = archivosSeleccionados[i];
+      const nombreArchivo = archivo.name.replace(/[/\\]/g, '_');
+      const ruta          = `${STORAGE_BASE_PATH}/${user.uid}/${nombreArchivo}`;
+      const contentType   = obtenerContentType(archivo) || 'image/jpeg';
+      const storageRef    = ref(storage, ruta);
+
+      if (progressText) {
+        progressText.textContent = `Subiendo foto ${i + 1} de ${total}…`;
+      }
+
+      await new Promise((resolve, reject) => {
+        const task = uploadBytesResumable(storageRef, archivo, { contentType });
+        task.on(
+          'state_changed',
+          snapshot => {
+            const pctFoto = snapshot.totalBytes > 0
+              ? snapshot.bytesTransferred / snapshot.totalBytes
+              : 0;
+            const pctGlobal = Math.round(((i + pctFoto) / total) * 100);
+            if (progressBar) progressBar.style.width = `${pctGlobal}%`;
+            if (progressText) {
+              progressText.textContent = `Subiendo foto ${i + 1} de ${total} (${pctGlobal}%)…`;
+            }
+          },
+          reject,
+          resolve
+        );
+      });
+
+      await addDoc(collection(db, FIRESTORE_COLLECTION), {
+        userId:         user.uid,
+        nombreInvitado: datos.nombre,
+        mensaje:        datos.mensaje || null,
+        storagePath:    ruta,
+        fileName:       archivo.name,
+        fileSize:       archivo.size,
+        contentType,
+        uploadedAt:     serverTimestamp(),
+      });
+    }
+
+    if (progressBar)  progressBar.style.width = '100%';
+    if (progressText) progressText.textContent = '¡Todo listo!';
+    await new Promise(r => setTimeout(r, 400));
+  } finally {
+    if (progressWrap) progressWrap.style.display = 'none';
+    if (progressBar)  progressBar.style.width = '0%';
+  }
 }
 
 // ============================================================

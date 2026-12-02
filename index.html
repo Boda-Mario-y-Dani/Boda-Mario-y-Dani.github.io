@@ -17,7 +17,7 @@
     href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;0,700;1,300;1,400&family=Great+Vibes&family=Montserrat:wght@300;400;500;600&display=swap"
     rel="stylesheet" />
 
-  <link rel="stylesheet" href="styles.css?v=7" />
+  <link rel="stylesheet" href="styles.css?v=8" />
 </head>
 
 <body class="inv-body">
@@ -325,6 +325,22 @@
             <span class="countdown-num" id="cd-seg">--</span>
             <span class="countdown-label">Segundos</span>
           </div>
+        </div>
+
+        <!-- Botón hacia fotos.html: se habilita automáticamente cuando la cuenta regresiva llega a 0 -->
+        <div class="inv-fotos-cta">
+          <a
+            id="btn-ir-fotos"
+            href="fotos.html"
+            class="btn-fotos-boda btn-fotos-boda--bloqueado"
+            aria-disabled="true"
+            tabindex="-1"
+          >
+            🔒 Sube tus fotos de la boda
+          </a>
+          <p id="fotos-cta-nota" class="inv-fotos-nota">
+            Disponible el 12 de diciembre de 2026 al terminar la cuenta regresiva
+          </p>
         </div>
       </div>
     </section>

@@ -182,7 +182,7 @@ service firebase.storage {
     match /bodas/boda-mario-y-dani/{uid}/{fileName} {
       allow write: if request.auth != null
                    && request.auth.uid == uid
-                   && request.resource.size < 5 * 1024 * 1024
+                   && request.resource.size <= 10 * 1024 * 1024
                    && request.resource.contentType.matches('image/.*');
       allow read, delete: if false;
     }

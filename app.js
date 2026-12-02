@@ -82,8 +82,37 @@ function initCountdown() {
   const elHoras = document.getElementById('cd-horas');
   const elMin = document.getElementById('cd-min');
   const elSeg = document.getElementById('cd-seg');
+  const btnFotos = document.getElementById('btn-ir-fotos');
+  const notaFotos = document.getElementById('fotos-cta-nota');
 
   if (!elDias) return;
+
+  let fotosHabilitadas = false;
+
+  // Bloquear clic mientras siga deshabilitado
+  if (btnFotos) {
+    btnFotos.addEventListener('click', e => {
+      if (!fotosHabilitadas) {
+        e.preventDefault();
+      }
+    });
+  }
+
+  function habilitarBotonFotos() {
+    if (fotosHabilitadas) return;
+    fotosHabilitadas = true;
+
+    if (btnFotos) {
+      btnFotos.classList.remove('btn-fotos-boda--bloqueado');
+      btnFotos.classList.add('btn-fotos-boda--activo');
+      btnFotos.setAttribute('aria-disabled', 'false');
+      btnFotos.removeAttribute('tabindex');
+      btnFotos.textContent = '📸 Sube tus fotos de la boda';
+    }
+    if (notaFotos) {
+      notaFotos.textContent = '¡Llegó el gran día! Comparte tus mejores recuerdos con nosotros ♥';
+    }
+  }
 
   function actualizar() {
     const ahora = new Date();
@@ -95,6 +124,7 @@ function initCountdown() {
       elHoras.textContent = '0';
       elMin.textContent = '0';
       elSeg.textContent = '0';
+      habilitarBotonFotos();
       return;
     }
 

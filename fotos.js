@@ -360,8 +360,16 @@ async function subirConFirebase(datos) {
         progressText.textContent = `Subiendo foto ${i + 1} de ${total}…`;
       }
 
+      const metadata = {
+        contentType,
+        customMetadata: {
+          nombreInvitado: datos.nombre,
+          mensaje: datos.mensaje || '',
+        },
+      };
+
       await new Promise((resolve, reject) => {
-        const task = uploadBytesResumable(storageRef, archivo, { contentType });
+        const task = uploadBytesResumable(storageRef, archivo, metadata);
         task.on(
           'state_changed',
           snapshot => {
